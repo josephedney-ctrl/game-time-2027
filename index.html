@@ -170,6 +170,7 @@
   .export-hint.show { opacity: 1; }
 
   nav.tabs {
+    position: relative;
     display: flex;
     gap: 4px;
     overflow-x: auto;
@@ -919,7 +920,10 @@
 
     [...tabsEl.querySelectorAll('.tab')].forEach(t => {
       t.classList.toggle('active', t.dataset.id === id);
-      if (t.dataset.id === id) moveUnderline(t);
+      if (t.dataset.id === id) {
+        moveUnderline(t);
+        t.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+      }
     });
 
     imageEl.src = w.img;
@@ -957,6 +961,48 @@
     const activeTab = tabsEl.querySelector('.tab.active');
     moveUnderline(activeTab);
   });
+
+  function goToAdjacentWorkout(delta) {
+    const idx = workouts.findIndex(w => w.id === activeId);
+    if (idx === -1) return;
+    const nextIdx = idx + delta;
+    if (nextIdx < 0 || nextIdx >= workouts.length) return;
+    selectWorkout(workouts[nextIdx].id);
+  }
+
+  (function setupSwipe() {
+    const mainEl = document.querySelector('main');
+    if (!mainEl) return;
+
+    const SWIPE_MIN_DX = 60;
+    const SWIPE_DOMINANCE = 1.5;
+    let startX = 0, startY = 0, tracking = false;
+
+    function isExemptTarget(el) {
+      return !!el.closest('.notes-box, input, textarea, button, video, a, select');
+    }
+
+    mainEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1) { tracking = false; return; }
+      const touch = e.touches[0];
+      if (isExemptTarget(touch.target)) { tracking = false; return; }
+      startX = touch.clientX;
+      startY = touch.clientY;
+      tracking = true;
+    }, { passive: true });
+
+    mainEl.addEventListener('touchend', (e) => {
+      if (!tracking) return;
+      tracking = false;
+      const touch = e.changedTouches[0];
+      if (!touch) return;
+      const dx = touch.clientX - startX;
+      const dy = touch.clientY - startY;
+      if (Math.abs(dx) < SWIPE_MIN_DX) return;
+      if (Math.abs(dx) < Math.abs(dy) * SWIPE_DOMINANCE) return;
+      goToAdjacentWorkout(dx < 0 ? 1 : -1);
+    }, { passive: true });
+  })();
 
   renderTabs();
   updateCountdown();
