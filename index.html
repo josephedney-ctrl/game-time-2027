@@ -91,15 +91,16 @@
   }
 
   .brand {
+    position: relative;
     margin-bottom: 14px;
   }
 
   .brand-row {
-    display: flex;
-    align-items: flex-start;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 10px 12px;
+    display: block;
+  }
+
+  .brand-text {
+    padding-right: 132px;
   }
 
   .brand-title {
@@ -118,6 +119,9 @@
   }
 
   .header-actions {
+    position: absolute;
+    top: 0;
+    right: 0;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
@@ -181,6 +185,24 @@
   }
 
   nav.tabs::-webkit-scrollbar { display: none; }
+
+  #contentWrap {
+    position: relative;
+    overflow: hidden;
+  }
+
+  #contentInner {
+    transition: transform 260ms cubic-bezier(.4,0,.2,1), opacity 220ms ease;
+  }
+
+  .outgoing-clone {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    pointer-events: none;
+    transition: transform 260ms cubic-bezier(.4,0,.2,1), opacity 220ms ease;
+  }
 
   .tab {
     scroll-snap-align: start;
@@ -480,7 +502,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
-    #app, .tab-underline, .save-hint { animation: none !important; transition: none !important; }
+    #app, .tab-underline, .save-hint, #contentInner, .outgoing-clone { animation: none !important; transition: none !important; }
   }
 </style>
 </head>
@@ -490,7 +512,7 @@
   <header class="top">
     <div class="brand">
       <div class="brand-row">
-        <div>
+        <div class="brand-text">
           <div class="brand-title">Game Time</div>
           <div class="brand-sub">Burn Member Games · Atlanta · Apr 30–May 2</div>
         </div>
@@ -507,6 +529,8 @@
   </header>
 
   <main>
+   <div id="contentWrap">
+    <div id="contentInner">
     <div class="panels">
       <div class="panel image-panel-wrap">
         <div class="panel-label" id="imageLabel">Original workout card</div>
@@ -541,6 +565,8 @@
       </div>
       <div class="video-list" id="videoList"></div>
     </div>
+    </div>
+   </div>
   </main>
 
   <footer class="note">Notes and PR times are saved to this browser only. Each person's copy stays private to their own phone.</footer>
@@ -914,32 +940,86 @@
     underline.style.transform = 'translateX(' + tabEl.offsetLeft + 'px)';
   }
 
-  function selectWorkout(id) {
-    activeId = id;
-    const w = workouts.find(x => x.id === id);
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
 
-    [...tabsEl.querySelectorAll('.tab')].forEach(t => {
-      t.classList.toggle('active', t.dataset.id === id);
-      if (t.dataset.id === id) {
-        moveUnderline(t);
-        t.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
-      }
+  function animateContentChange(applyContentChange, dir) {
+    const wrap = document.getElementById('contentWrap');
+    const inner = document.getElementById('contentInner');
+
+    if (!dir || !wrap || !inner || prefersReducedMotion()) {
+      applyContentChange();
+      return;
+    }
+
+    const shift = dir > 0 ? 32 : -32;
+
+    const clone = inner.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+    clone.className = 'outgoing-clone';
+    clone.style.transform = 'translateX(0)';
+    clone.style.opacity = '1';
+    wrap.appendChild(clone);
+
+    applyContentChange();
+
+    inner.style.transition = 'none';
+    inner.style.transform = 'translateX(' + shift + 'px)';
+    inner.style.opacity = '0';
+
+    void inner.offsetWidth;
+
+    inner.style.transition = '';
+    inner.style.transform = 'translateX(0)';
+    inner.style.opacity = '1';
+
+    requestAnimationFrame(() => {
+      clone.style.transform = 'translateX(' + (-shift) + 'px)';
+      clone.style.opacity = '0';
     });
 
-    imageEl.src = w.img;
-    imageEl.alt = w.num + ', ' + w.name;
-    imageLabelEl.textContent = w.num + ' \u00b7 ' + w.name;
+    setTimeout(() => { clone.remove(); }, 300);
+  }
 
-    const savedNotes = localStorage.getItem(storageKey(id, 'notes'));
-    notesEl.innerHTML = savedNotes || '';
+  function selectWorkout(id) {
+    const previousId = activeId;
+    const prevIdx = previousId ? workouts.findIndex(w => w.id === previousId) : -1;
+    const nextIdx = workouts.findIndex(w => w.id === id);
+    const dir = (previousId && previousId !== id && prevIdx !== -1 && nextIdx !== -1)
+      ? (nextIdx > prevIdx ? 1 : -1)
+      : 0;
 
-    prInputEl.value = '';
-    renderPrLog(id);
+    function applyContentChange() {
+      activeId = id;
+      const w = workouts.find(x => x.id === id);
 
-    videoListEl.innerHTML = '';
-    renderVideos(id);
+      [...tabsEl.querySelectorAll('.tab')].forEach(t => {
+        t.classList.toggle('active', t.dataset.id === id);
+        if (t.dataset.id === id) {
+          moveUnderline(t);
+          t.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+        }
+      });
 
-    history.replaceState(null, '', '#' + id);
+      imageEl.src = w.img;
+      imageEl.alt = w.num + ', ' + w.name;
+      imageLabelEl.textContent = w.num + ' \u00b7 ' + w.name;
+
+      const savedNotes = localStorage.getItem(storageKey(id, 'notes'));
+      notesEl.innerHTML = savedNotes || '';
+
+      prInputEl.value = '';
+      renderPrLog(id);
+
+      videoListEl.innerHTML = '';
+      renderVideos(id);
+
+      history.replaceState(null, '', '#' + id);
+    }
+
+    animateContentChange(applyContentChange, dir);
   }
 
   notesEl.addEventListener('input', () => {
