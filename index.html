@@ -1,0 +1,969 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Game Time</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-512.png">
+<meta name="theme-color" content="#05060a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Game Time">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg-start: #05060a;
+    --bg-end: #13213a;
+    --panel: #0d1526;
+    --panel-border: #22314d;
+    --accent: #5bb1e2;
+    --accent-soft: rgba(91,177,226,0.16);
+    --accent-dim: #3a84ab;
+    --accent-ink: #061018;
+    --text: #f2f5f8;
+    --text-muted: #93a3b8;
+    --text-faint: #5a6a82;
+    --divider: #1c2a42;
+    --radius: 10px;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    min-height: 100%;
+    background: linear-gradient(135deg, var(--bg-start) 0%, var(--bg-start) 25%, var(--bg-end) 100%);
+    color: var(--text);
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    position: relative;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.35;
+    mix-blend-mode: overlay;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='matrix' values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.05 0'/></filter><rect width='100%25' height='100%25' filter='url(%23n)'/></svg>");
+    background-repeat: repeat;
+    z-index: 0;
+  }
+
+  .display {
+    font-family: 'Oswald', 'Arial Narrow', sans-serif;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+  }
+
+  #app {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 0 0 48px;
+    opacity: 1;
+    animation: settle 420ms ease-out;
+  }
+
+  @keyframes settle {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  header.top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: rgba(5,6,10,0.85);
+    backdrop-filter: saturate(140%) blur(10px);
+    border-bottom: 1px solid var(--divider);
+    padding: max(16px, calc(env(safe-area-inset-top, 0px) + 14px)) 20px 0;
+  }
+
+  .brand {
+    margin-bottom: 14px;
+  }
+
+  .brand-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 12px;
+  }
+
+  .brand-title {
+    font-family: 'Oswald', sans-serif;
+    font-size: 21px;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--text);
+  }
+
+  .brand-sub {
+    font-size: 12.5px;
+    color: var(--text-faint);
+    margin-top: 3px;
+  }
+
+  .header-actions {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
+    flex-shrink: 0;
+  }
+
+  .countdown-pill {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-family: 'Oswald', sans-serif;
+    font-size: 12.5px;
+    font-weight: 600;
+    letter-spacing: 0.01em;
+    border-radius: 999px;
+    padding: 5px 12px;
+    white-space: nowrap;
+  }
+
+  .export-btn {
+    background: transparent;
+    border: 1px solid var(--panel-border);
+    color: var(--text-muted);
+    font-family: 'Inter', sans-serif;
+    font-size: 12.5px;
+    font-weight: 500;
+    border-radius: 7px;
+    padding: 7px 12px;
+    cursor: pointer;
+    white-space: nowrap;
+    flex-shrink: 0;
+    transition: border-color 160ms ease, color 160ms ease;
+  }
+
+  .export-btn:hover {
+    border-color: var(--accent-dim);
+    color: var(--text);
+  }
+
+  .export-hint {
+    font-size: 11px;
+    color: var(--accent-dim);
+    text-align: right;
+    height: 14px;
+    margin-top: 4px;
+    opacity: 0;
+    transition: opacity 300ms ease;
+  }
+
+  .export-hint.show { opacity: 1; }
+
+  nav.tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    scroll-snap-type: x proximity;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding-bottom: 2px;
+  }
+
+  nav.tabs::-webkit-scrollbar { display: none; }
+
+  .tab {
+    scroll-snap-align: start;
+    flex: 0 0 auto;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    font-family: 'Oswald', sans-serif;
+    font-size: 14px;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+    padding: 10px 14px 12px;
+    cursor: pointer;
+    position: relative;
+    white-space: nowrap;
+    transition: color 160ms ease;
+  }
+
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); }
+
+  .tab-underline {
+    position: absolute;
+    bottom: 0;
+    height: 2px;
+    background: var(--accent);
+    border-radius: 2px;
+    transition: transform 260ms cubic-bezier(.4,0,.2,1), width 260ms cubic-bezier(.4,0,.2,1);
+  }
+
+  main { padding: 24px 20px 0; }
+
+  .panels {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  @media (min-width: 760px) {
+    .panels { grid-template-columns: 0.86fr 1fr; align-items: start; }
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+
+  .panel-label {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--text-faint);
+    padding: 12px 16px 0;
+  }
+
+  .image-panel {
+    background: #04060a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px;
+  }
+
+  .image-panel img {
+    width: 100%;
+    height: auto;
+    display: block;
+    border-radius: 4px;
+  }
+
+  .notes-panel { display: flex; flex-direction: column; min-height: 100%; }
+
+  .notes-body {
+    padding: 14px 16px 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .notes-box {
+    flex: 1;
+    min-height: 220px;
+    outline: none;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--text);
+    padding-top: 10px;
+  }
+
+  .notes-box:empty::before {
+    content: attr(data-placeholder);
+    color: var(--text-faint);
+  }
+
+  .save-hint {
+    font-size: 11px;
+    color: var(--accent-dim);
+    height: 14px;
+    margin-top: 8px;
+    opacity: 0;
+    transition: opacity 300ms ease;
+  }
+
+  .save-hint.show { opacity: 1; }
+
+  .pr-panel {
+    margin-top: 18px;
+    padding: 14px 16px 16px;
+  }
+
+  .pr-add-row {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+    align-items: center;
+  }
+
+  .pr-input {
+    flex: 1;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid var(--panel-border);
+    color: var(--text);
+    font-family: 'Oswald', sans-serif;
+    font-size: 20px;
+    font-weight: 500;
+    padding: 6px 2px 8px;
+    outline: none;
+  }
+
+  .pr-input:focus { border-bottom-color: var(--accent); }
+  .pr-input::placeholder { color: var(--text-faint); font-weight: 400; }
+
+  .pr-log-btn {
+    background: var(--accent);
+    color: var(--accent-ink);
+    border: none;
+    border-radius: 7px;
+    font-family: 'Inter', sans-serif;
+    font-size: 13.5px;
+    font-weight: 600;
+    padding: 10px 16px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
+  .pr-log-btn:hover { background: #79c3ec; }
+
+  .pr-log-list { margin-top: 14px; }
+
+  .pr-log-empty {
+    font-size: 13px;
+    color: var(--text-faint);
+    padding: 8px 2px;
+  }
+
+  .pr-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 2px;
+    border-top: 1px solid var(--divider);
+  }
+
+  .pr-row:first-child { border-top: none; }
+
+  .pr-row-left {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .pr-row.latest .pr-row-value {
+    font-family: 'Oswald', sans-serif;
+    font-size: 24px;
+    font-weight: 600;
+    color: var(--accent);
+  }
+
+  .pr-row.latest .pr-row-date {
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+
+  .pr-row.past .pr-row-value {
+    font-family: 'Oswald', sans-serif;
+    font-size: 16px;
+    font-weight: 500;
+    color: var(--text-faint);
+  }
+
+  .pr-row.past .pr-row-date {
+    font-size: 11.5px;
+    color: var(--text-faint);
+  }
+
+  .pr-row-del {
+    background: none;
+    border: none;
+    color: var(--text-faint);
+    font-size: 15px;
+    cursor: pointer;
+    padding: 4px 6px;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+
+  .pr-row-del:hover { color: var(--text-muted); }
+
+  .video-panel {
+    margin-top: 18px;
+    padding: 14px 16px 16px;
+  }
+
+  .video-add-row { margin-top: 10px; }
+
+  .video-add-btn {
+    background: none;
+    border: 1px dashed var(--panel-border);
+    color: var(--text-muted);
+    font-family: 'Inter', sans-serif;
+    font-size: 13.5px;
+    font-weight: 500;
+    border-radius: 8px;
+    padding: 10px 14px;
+    cursor: pointer;
+    width: 100%;
+    text-align: center;
+  }
+
+  .video-add-btn:hover {
+    border-color: var(--accent-dim);
+    color: var(--text);
+  }
+
+  .video-hint {
+    font-size: 11.5px;
+    color: var(--text-faint);
+    margin-top: 8px;
+  }
+
+  .video-list {
+    margin-top: 14px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .video-row { border-top: 1px solid var(--divider); padding-top: 12px; }
+  .video-row:first-child { border-top: none; padding-top: 0; }
+
+  .video-row video {
+    width: 100%;
+    border-radius: 8px;
+    display: block;
+    background: #000;
+  }
+
+  .video-row-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 6px;
+  }
+
+  .video-row-date { font-size: 12px; color: var(--text-muted); }
+
+  .video-row-del {
+    background: none;
+    border: none;
+    color: var(--text-faint);
+    font-size: 12.5px;
+    cursor: pointer;
+    padding: 4px 6px;
+  }
+
+  .video-row-del:hover { color: var(--text-muted); }
+
+  .video-log-empty {
+    font-size: 13px;
+    color: var(--text-faint);
+    padding: 4px 2px 0;
+  }
+
+  footer.note {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 28px auto 0;
+    padding: 0 20px;
+    font-size: 12px;
+    color: var(--text-faint);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #app, .tab-underline, .save-hint { animation: none !important; transition: none !important; }
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <header class="top">
+    <div class="brand">
+      <div class="brand-row">
+        <div>
+          <div class="brand-title">Game Time</div>
+          <div class="brand-sub">Burn Member Games · Atlanta · Apr 30–May 2</div>
+        </div>
+        <div class="header-actions">
+          <div class="countdown-pill" id="countdownPill"></div>
+          <div>
+            <button class="export-btn" id="exportBtn">Export notes</button>
+            <div class="export-hint" id="exportHint">Copied</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <nav class="tabs" id="tabs"></nav>
+  </header>
+
+  <main>
+    <div class="panels">
+      <div class="panel image-panel-wrap">
+        <div class="panel-label" id="imageLabel">Original workout card</div>
+        <div class="image-panel">
+          <img id="workoutImage" src="" alt="">
+        </div>
+      </div>
+      <div class="panel notes-panel">
+        <div class="panel-label">Training cues &amp; notes</div>
+        <div class="notes-body">
+          <div class="notes-box" id="notesBox" contenteditable="true" data-placeholder="Add cues here once you've run this one."></div>
+          <div class="save-hint" id="saveHint">Saved</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel pr-panel">
+      <div class="panel-label" style="padding:0 0 2px;">PR log</div>
+      <div class="pr-add-row">
+        <input class="pr-input" id="prInput" type="text" inputmode="text" placeholder="e.g. 4:45" />
+        <button class="pr-log-btn" id="prLogBtn">Log PR</button>
+      </div>
+      <div class="pr-log-list" id="prLogList"></div>
+    </div>
+
+    <div class="panel video-panel">
+      <div class="panel-label" style="padding:0 0 2px;">Videos</div>
+      <div class="video-add-row">
+        <input type="file" id="videoInput" accept="video/*" style="display:none;">
+        <button class="video-add-btn" id="addVideoBtn">Add video</button>
+        <div class="video-hint">Saved to this phone only. The original stays in your Photos app either way.</div>
+      </div>
+      <div class="video-list" id="videoList"></div>
+    </div>
+  </main>
+
+  <footer class="note">Notes and PR times are saved to this browser only. Each person's copy stays private to their own phone.</footer>
+  <audio id="barkSound" src="Images/bark.m4a" preload="auto"></audio>
+</div>
+
+<script>
+  const workouts = [
+    {"id": "w1", "name": "Bell Ringer", "num": "Workout #1", "img": "Images/w1.jpg"},
+    {"id": "w2", "name": "Every Day I'm Lunging", "num": "Workout #2", "img": "Images/w2.jpg"},
+    {"id": "w3", "name": "Good Clean Fun", "num": "Workout #3", "img": "Images/w3.jpg"},
+    {"id": "w4", "name": "Ten-Twenty-Thirty-Dirty", "num": "Workout #4", "img": "Images/w4.jpg"},
+    {"id": "w5", "name": "Down to Business", "num": "Workout #5", "img": "Images/w5.jpg"},
+    {"id": "w6", "name": "Run the Nation", "num": "Workout #6", "img": "Images/w6.jpg"}
+  ];
+
+  const tabsEl = document.getElementById('tabs');
+  const imageEl = document.getElementById('workoutImage');
+  const imageLabelEl = document.getElementById('imageLabel');
+  const notesEl = document.getElementById('notesBox');
+  const saveHintEl = document.getElementById('saveHint');
+  const prInputEl = document.getElementById('prInput');
+  const prLogBtnEl = document.getElementById('prLogBtn');
+  const prLogListEl = document.getElementById('prLogList');
+  const exportBtnEl = document.getElementById('exportBtn');
+  const exportHintEl = document.getElementById('exportHint');
+  const countdownEl = document.getElementById('countdownPill');
+  const barkSoundEl = document.getElementById('barkSound');
+  const videoInputEl = document.getElementById('videoInput');
+  const addVideoBtnEl = document.getElementById('addVideoBtn');
+  const videoListEl = document.getElementById('videoList');
+  let currentVideoUrls = [];
+
+  let activeId = null;
+  let saveHintTimer = null;
+  let notesDebounce = null;
+
+  function storageKey(id, field) {
+    return 'gametime2027_' + field + '_' + id;
+  }
+
+  function flashSaved() {
+    saveHintEl.classList.add('show');
+    clearTimeout(saveHintTimer);
+    saveHintTimer = setTimeout(() => saveHintEl.classList.remove('show'), 1400);
+  }
+
+  function todayLabel() {
+    const d = new Date();
+    return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  function updateCountdown() {
+    const target = new Date(2027, 3, 30); // Apr 30, 2027, local midnight
+    const now = new Date();
+    const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    const msPerDay = 24 * 60 * 60 * 1000;
+    const daysLeft = Math.round((target - startOfToday) / msPerDay);
+
+    if (daysLeft > 1) {
+      countdownEl.textContent = daysLeft + ' days to Atlanta';
+    } else if (daysLeft === 1) {
+      countdownEl.textContent = '1 day to Atlanta';
+    } else if (daysLeft === 0) {
+      countdownEl.textContent = 'Game Time is today';
+    } else {
+      countdownEl.textContent = 'Game Time has passed';
+    }
+  }
+
+  function loadPrLog(id) {
+    try {
+      const raw = localStorage.getItem(storageKey(id, 'prlog'));
+      return raw ? JSON.parse(raw) : [];
+    } catch (e) { return []; }
+  }
+
+  function savePrLog(id, log) {
+    localStorage.setItem(storageKey(id, 'prlog'), JSON.stringify(log));
+  }
+
+  function renderPrLog(id) {
+    const log = loadPrLog(id);
+    prLogListEl.innerHTML = '';
+    if (log.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'pr-log-empty';
+      empty.textContent = 'No PR logged yet.';
+      prLogListEl.appendChild(empty);
+      return;
+    }
+    log.forEach((entry, idx) => {
+      const row = document.createElement('div');
+      row.className = 'pr-row ' + (idx === 0 ? 'latest' : 'past');
+
+      const left = document.createElement('div');
+      left.className = 'pr-row-left';
+      const val = document.createElement('span');
+      val.className = 'pr-row-value';
+      val.textContent = entry.value;
+      const date = document.createElement('span');
+      date.className = 'pr-row-date';
+      date.textContent = entry.date;
+      left.appendChild(val);
+      left.appendChild(date);
+
+      const del = document.createElement('button');
+      del.className = 'pr-row-del';
+      del.textContent = '\u00d7';
+      del.setAttribute('aria-label', 'Remove this entry');
+      del.addEventListener('click', () => {
+        const current = loadPrLog(id);
+        current.splice(idx, 1);
+        savePrLog(id, current);
+        renderPrLog(id);
+      });
+
+      row.appendChild(left);
+      row.appendChild(del);
+      prLogListEl.appendChild(row);
+    });
+  }
+
+  let videoDbPromise = null;
+  function openVideoDb() {
+    if (videoDbPromise) return videoDbPromise;
+    videoDbPromise = new Promise((resolve, reject) => {
+      const req = indexedDB.open('gametime2027_videos', 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains('clips')) {
+          const store = db.createObjectStore('clips', { keyPath: 'id', autoIncrement: true });
+          store.createIndex('workoutId', 'workoutId', { unique: false });
+        }
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+    return videoDbPromise;
+  }
+
+  async function addVideoClip(workoutId, blob) {
+    const db = await openVideoDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('clips', 'readwrite');
+      tx.objectStore('clips').add({ workoutId, blob, date: todayLabel(), addedAt: Date.now() });
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function getVideoClips(workoutId) {
+    const db = await openVideoDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('clips', 'readonly');
+      const idx = tx.objectStore('clips').index('workoutId');
+      const req = idx.getAll(workoutId);
+      req.onsuccess = () => {
+        const results = req.result || [];
+        results.sort((a, b) => b.addedAt - a.addedAt);
+        resolve(results);
+      };
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function deleteVideoClip(id) {
+    const db = await openVideoDb();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('clips', 'readwrite');
+      tx.objectStore('clips').delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  function revokeCurrentVideoUrls() {
+    currentVideoUrls.forEach(u => URL.revokeObjectURL(u));
+    currentVideoUrls = [];
+  }
+
+  async function renderVideos(workoutId) {
+    revokeCurrentVideoUrls();
+    videoListEl.innerHTML = '';
+    let clips = [];
+    try {
+      clips = await getVideoClips(workoutId);
+    } catch (err) {
+      videoListEl.innerHTML = '<div class="video-log-empty">Could not load saved videos.</div>';
+      return;
+    }
+    if (workoutId !== activeId) return;
+
+    if (clips.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'video-log-empty';
+      empty.textContent = 'No videos saved yet.';
+      videoListEl.appendChild(empty);
+      return;
+    }
+
+    clips.forEach((clip) => {
+      const url = URL.createObjectURL(clip.blob);
+      currentVideoUrls.push(url);
+
+      const row = document.createElement('div');
+      row.className = 'video-row';
+
+      const video = document.createElement('video');
+      video.controls = true;
+      video.preload = 'metadata';
+      video.src = url;
+      row.appendChild(video);
+
+      const meta = document.createElement('div');
+      meta.className = 'video-row-meta';
+
+      const date = document.createElement('span');
+      date.className = 'video-row-date';
+      date.textContent = clip.date;
+      meta.appendChild(date);
+
+      const del = document.createElement('button');
+      del.className = 'video-row-del';
+      del.textContent = 'Remove';
+      del.addEventListener('click', async () => {
+        await deleteVideoClip(clip.id);
+        renderVideos(workoutId);
+      });
+      meta.appendChild(del);
+
+      row.appendChild(meta);
+      videoListEl.appendChild(row);
+    });
+  }
+
+  addVideoBtnEl.addEventListener('click', () => videoInputEl.click());
+
+  videoInputEl.addEventListener('change', async () => {
+    const file = videoInputEl.files[0];
+    videoInputEl.value = '';
+    if (!file) return;
+    const workoutId = activeId;
+    try {
+      await addVideoClip(workoutId, file);
+      if (workoutId === activeId) renderVideos(workoutId);
+      flashSaved();
+    } catch (err) {
+      alert('Could not save that video, the phone may be low on storage. Try removing an older clip first.');
+    }
+  });
+
+  function addPrEntry() {
+    const val = prInputEl.value.trim();
+    if (!val) return;
+    const log = loadPrLog(activeId);
+    log.unshift({ value: val, date: todayLabel() });
+    savePrLog(activeId, log);
+    prInputEl.value = '';
+    renderPrLog(activeId);
+    flashSaved();
+    if (barkSoundEl) {
+      barkSoundEl.currentTime = 0;
+      barkSoundEl.play().catch(() => {});
+    }
+  }
+
+  function htmlToPlainText(html) {
+    if (!html) return '';
+    const tmp = document.createElement('div');
+    tmp.innerHTML = html
+      .replace(/<div>/gi, '\n')
+      .replace(/<br\s*\/?>/gi, '\n');
+    const text = tmp.textContent || '';
+    return text.replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function buildExportText() {
+    const lines = [];
+    lines.push('Game Time — notes backup');
+    lines.push('Exported ' + new Date().toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' }));
+    lines.push('');
+
+    workouts.forEach((w) => {
+      lines.push('== ' + w.num + ': ' + w.name + ' ==');
+
+      const notesHtml = localStorage.getItem(storageKey(w.id, 'notes'));
+      const notesText = htmlToPlainText(notesHtml);
+      lines.push('Notes:');
+      lines.push(notesText ? notesText : '(none yet)');
+
+      const log = loadPrLog(w.id);
+      lines.push('PR log:');
+      if (log.length === 0) {
+        lines.push('(none yet)');
+      } else {
+        log.forEach(entry => lines.push('  ' + entry.value + ' — ' + entry.date));
+      }
+      lines.push('');
+    });
+
+    return lines.join('\n');
+  }
+
+  function showExportHint(msg) {
+    exportHintEl.textContent = msg;
+    exportHintEl.classList.add('show');
+    setTimeout(() => exportHintEl.classList.remove('show'), 2200);
+  }
+
+  async function doExport() {
+    const text = buildExportText();
+    const fileName = 'game-time-notes-backup.txt';
+
+    if (navigator.share) {
+      try {
+        if (navigator.canShare && navigator.canShare({ files: [new File([text], fileName, { type: 'text/plain' })] })) {
+          await navigator.share({
+            files: [new File([text], fileName, { type: 'text/plain' })],
+            title: 'Game Time — notes backup'
+          });
+          return;
+        }
+        await navigator.share({ title: 'Game Time — notes backup', text: text });
+        return;
+      } catch (err) {
+        // user cancelled, fall through
+      }
+    }
+
+    try {
+      await navigator.clipboard.writeText(text);
+      showExportHint('Copied — paste into Notes or Mail');
+      return;
+    } catch (err) {
+      // fall through to download
+    }
+
+    const blob = new Blob([text], { type: 'text/plain' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function renderTabs() {
+    tabsEl.innerHTML = '';
+    workouts.forEach((w) => {
+      const btn = document.createElement('button');
+      btn.className = 'tab';
+      btn.textContent = w.name;
+      btn.setAttribute('aria-label', w.num + ': ' + w.name);
+      btn.dataset.id = w.id;
+      btn.addEventListener('click', () => selectWorkout(w.id));
+      tabsEl.appendChild(btn);
+    });
+    const underline = document.createElement('div');
+    underline.className = 'tab-underline';
+    underline.id = 'tabUnderline';
+    tabsEl.appendChild(underline);
+  }
+
+  function moveUnderline(tabEl) {
+    const underline = document.getElementById('tabUnderline');
+    if (!tabEl || !underline) return;
+    underline.style.width = tabEl.offsetWidth + 'px';
+    underline.style.transform = 'translateX(' + tabEl.offsetLeft + 'px)';
+  }
+
+  function selectWorkout(id) {
+    activeId = id;
+    const w = workouts.find(x => x.id === id);
+
+    [...tabsEl.querySelectorAll('.tab')].forEach(t => {
+      t.classList.toggle('active', t.dataset.id === id);
+      if (t.dataset.id === id) moveUnderline(t);
+    });
+
+    imageEl.src = w.img;
+    imageEl.alt = w.num + ', ' + w.name;
+    imageLabelEl.textContent = w.num + ' \u00b7 ' + w.name;
+
+    const savedNotes = localStorage.getItem(storageKey(id, 'notes'));
+    notesEl.innerHTML = savedNotes || '';
+
+    prInputEl.value = '';
+    renderPrLog(id);
+
+    videoListEl.innerHTML = '';
+    renderVideos(id);
+
+    history.replaceState(null, '', '#' + id);
+  }
+
+  notesEl.addEventListener('input', () => {
+    clearTimeout(notesDebounce);
+    notesDebounce = setTimeout(() => {
+      localStorage.setItem(storageKey(activeId, 'notes'), notesEl.innerHTML);
+      flashSaved();
+    }, 500);
+  });
+
+  prLogBtnEl.addEventListener('click', addPrEntry);
+  prInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); addPrEntry(); }
+  });
+
+  exportBtnEl.addEventListener('click', doExport);
+
+  window.addEventListener('resize', () => {
+    const activeTab = tabsEl.querySelector('.tab.active');
+    moveUnderline(activeTab);
+  });
+
+  renderTabs();
+  updateCountdown();
+  const startId = (location.hash || '').replace('#', '') || workouts[0].id;
+  const initial = workouts.find(w => w.id === startId) ? startId : workouts[0].id;
+  selectWorkout(initial);
+</script>
+
+</body>
+</html>
