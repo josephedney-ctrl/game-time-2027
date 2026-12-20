@@ -118,6 +118,12 @@
     margin-top: 3px;
   }
 
+  .brand-dates {
+    font-size: 12.5px;
+    color: var(--text-faint);
+    margin-top: 2px;
+  }
+
   .header-actions {
     position: absolute;
     top: 0;
@@ -192,7 +198,7 @@
   }
 
   #contentInner {
-    transition: transform 260ms cubic-bezier(.4,0,.2,1), opacity 220ms ease;
+    transition: transform 300ms cubic-bezier(.4,0,.2,1), opacity 260ms ease;
   }
 
   .outgoing-clone {
@@ -201,7 +207,7 @@
     left: 0;
     width: 100%;
     pointer-events: none;
-    transition: transform 260ms cubic-bezier(.4,0,.2,1), opacity 220ms ease;
+    transition: transform 300ms cubic-bezier(.4,0,.2,1), opacity 260ms ease;
   }
 
   .tab {
@@ -514,7 +520,8 @@
       <div class="brand-row">
         <div class="brand-text">
           <div class="brand-title">Game Time</div>
-          <div class="brand-sub">Burn Member Games · Atlanta · Apr 30–May 2</div>
+          <div class="brand-sub">Burn Member Games · Atlanta</div>
+          <div class="brand-dates">Apr 30–May 2</div>
         </div>
         <div class="header-actions">
           <div class="countdown-pill" id="countdownPill"></div>
@@ -953,7 +960,8 @@
       return;
     }
 
-    const shift = dir > 0 ? 32 : -32;
+    const enterFrom = dir > 0 ? '100%' : '-100%';
+    const exitTo = dir > 0 ? '-100%' : '100%';
 
     const clone = inner.cloneNode(true);
     clone.removeAttribute('id');
@@ -966,7 +974,7 @@
     applyContentChange();
 
     inner.style.transition = 'none';
-    inner.style.transform = 'translateX(' + shift + 'px)';
+    inner.style.transform = 'translateX(' + enterFrom + ')';
     inner.style.opacity = '0';
 
     void inner.offsetWidth;
@@ -976,11 +984,11 @@
     inner.style.opacity = '1';
 
     requestAnimationFrame(() => {
-      clone.style.transform = 'translateX(' + (-shift) + 'px)';
+      clone.style.transform = 'translateX(' + exitTo + ')';
       clone.style.opacity = '0';
     });
 
-    setTimeout(() => { clone.remove(); }, 300);
+    setTimeout(() => { clone.remove(); }, 340);
   }
 
   function selectWorkout(id) {
