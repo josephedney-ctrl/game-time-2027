@@ -198,6 +198,7 @@
   }
 
   #contentInner {
+    will-change: transform, opacity;
     transition: transform 300ms cubic-bezier(.4,0,.2,1), opacity 260ms ease;
   }
 
@@ -207,6 +208,7 @@
     left: 0;
     width: 100%;
     pointer-events: none;
+    will-change: transform, opacity;
     transition: transform 300ms cubic-bezier(.4,0,.2,1), opacity 260ms ease;
   }
 
@@ -239,7 +241,7 @@
     transition: transform 260ms cubic-bezier(.4,0,.2,1), width 260ms cubic-bezier(.4,0,.2,1);
   }
 
-  main { padding: 24px 20px 0; }
+  main { padding: 24px 20px 0; touch-action: pan-y; }
 
   .panels {
     display: grid;
