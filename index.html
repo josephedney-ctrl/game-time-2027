@@ -993,43 +993,96 @@
     setTimeout(() => { clone.remove(); }, 340);
   }
 
+  function applySelection(id) {
+    activeId = id;
+    const w = workouts.find(x => x.id === id);
+
+    [...tabsEl.querySelectorAll('.tab')].forEach(t => {
+      t.classList.toggle('active', t.dataset.id === id);
+      if (t.dataset.id === id) {
+        moveUnderline(t);
+        t.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
+      }
+    });
+
+    imageEl.src = w.img;
+    imageEl.alt = w.num + ', ' + w.name;
+    imageLabelEl.textContent = w.num + ' \u00b7 ' + w.name;
+
+    const savedNotes = localStorage.getItem(storageKey(id, 'notes'));
+    notesEl.innerHTML = savedNotes || '';
+
+    prInputEl.value = '';
+    renderPrLog(id);
+
+    videoListEl.innerHTML = '';
+    renderVideos(id);
+
+    history.replaceState(null, '', '#' + id);
+  }
+
+  function computeDir(fromId, toId) {
+    if (!fromId || fromId === toId) return 0;
+    const fromIdx = workouts.findIndex(w => w.id === fromId);
+    const toIdx = workouts.findIndex(w => w.id === toId);
+    if (fromIdx === -1 || toIdx === -1) return 0;
+    return toIdx > fromIdx ? 1 : -1;
+  }
+
   function selectWorkout(id) {
-    const previousId = activeId;
-    const prevIdx = previousId ? workouts.findIndex(w => w.id === previousId) : -1;
-    const nextIdx = workouts.findIndex(w => w.id === id);
-    const dir = (previousId && previousId !== id && prevIdx !== -1 && nextIdx !== -1)
-      ? (nextIdx > prevIdx ? 1 : -1)
-      : 0;
+    const dir = computeDir(activeId, id);
+    animateContentChange(() => applySelection(id), dir);
+  }
 
-    function applyContentChange() {
-      activeId = id;
-      const w = workouts.find(x => x.id === id);
+  // Used when a live drag is already mid-flight: the outgoing card continues
+  // from wherever the finger left it (startOffsetPx) instead of restarting
+  // from the center, so the hand-off from drag to commit is seamless.
+  function finishDragTransition(id, dir, startOffsetPx) {
+    const wrap = document.getElementById('contentWrap');
+    const inner = document.getElementById('contentInner');
 
-      [...tabsEl.querySelectorAll('.tab')].forEach(t => {
-        t.classList.toggle('active', t.dataset.id === id);
-        if (t.dataset.id === id) {
-          moveUnderline(t);
-          t.scrollIntoView({ inline: 'nearest', block: 'nearest', behavior: 'smooth' });
-        }
-      });
+    if (!wrap || !inner) { applySelection(id); return; }
 
-      imageEl.src = w.img;
-      imageEl.alt = w.num + ', ' + w.name;
-      imageLabelEl.textContent = w.num + ' \u00b7 ' + w.name;
-
-      const savedNotes = localStorage.getItem(storageKey(id, 'notes'));
-      notesEl.innerHTML = savedNotes || '';
-
-      prInputEl.value = '';
-      renderPrLog(id);
-
-      videoListEl.innerHTML = '';
-      renderVideos(id);
-
-      history.replaceState(null, '', '#' + id);
+    if (prefersReducedMotion()) {
+      inner.style.transition = '';
+      inner.style.transform = '';
+      inner.style.opacity = '';
+      applySelection(id);
+      return;
     }
 
-    animateContentChange(applyContentChange, dir);
+    const enterFrom = dir > 0 ? '100%' : '-100%';
+    const exitTo = dir > 0 ? '-100%' : '100%';
+    const startOpacity = inner.style.opacity || '1';
+
+    const clone = inner.cloneNode(true);
+    clone.removeAttribute('id');
+    clone.querySelectorAll('[id]').forEach(el => el.removeAttribute('id'));
+    clone.className = 'outgoing-clone';
+    clone.style.transition = 'none';
+    clone.style.transform = 'translateX(' + startOffsetPx + 'px)';
+    clone.style.opacity = startOpacity;
+    wrap.appendChild(clone);
+    void clone.offsetWidth;
+    clone.style.transition = '';
+
+    inner.style.transition = 'none';
+    applySelection(id);
+    inner.style.transform = 'translateX(' + enterFrom + ')';
+    inner.style.opacity = '0';
+
+    void inner.offsetWidth;
+
+    inner.style.transition = '';
+    inner.style.transform = 'translateX(0)';
+    inner.style.opacity = '1';
+
+    requestAnimationFrame(() => {
+      clone.style.transform = 'translateX(' + exitTo + ')';
+      clone.style.opacity = '0';
+    });
+
+    setTimeout(() => { clone.remove(); }, 340);
   }
 
   notesEl.addEventListener('input', () => {
@@ -1052,46 +1105,105 @@
     moveUnderline(activeTab);
   });
 
-  function goToAdjacentWorkout(delta) {
-    const idx = workouts.findIndex(w => w.id === activeId);
-    if (idx === -1) return;
-    const nextIdx = idx + delta;
-    if (nextIdx < 0 || nextIdx >= workouts.length) return;
-    selectWorkout(workouts[nextIdx].id);
-  }
-
   (function setupSwipe() {
     const mainEl = document.querySelector('main');
-    if (!mainEl) return;
+    const wrap = document.getElementById('contentWrap');
+    const inner = document.getElementById('contentInner');
+    if (!mainEl || !wrap || !inner) return;
 
-    const SWIPE_MIN_DX = 60;
-    const SWIPE_DOMINANCE = 1.5;
-    let startX = 0, startY = 0, tracking = false;
+    const LOCK_THRESHOLD = 10;   // px of movement before we decide horizontal vs vertical
+    const DOMINANCE = 1.3;       // how much more horizontal than vertical to claim the gesture
+    const COMMIT_DISTANCE = 70;  // px dragged to commit to switching workouts
+    const COMMIT_VELOCITY = 0.35; // px/ms, lets a fast short flick commit too
+    const RESIST = 0.35;         // rubber-band factor when dragging past the first/last workout
+
+    let active = false;
+    let locked = false;
+    let startX = 0, startY = 0;
+    let lastX = 0, lastT = 0;
+    let velocity = 0;
+    let wrapWidth = 1;
+    let renderedOffset = 0;
 
     function isExemptTarget(el) {
       return !!el.closest('.notes-box, input, textarea, button, video, a, select');
     }
 
-    mainEl.addEventListener('touchstart', (e) => {
-      if (e.touches.length !== 1) { tracking = false; return; }
-      const touch = e.touches[0];
-      if (isExemptTarget(touch.target)) { tracking = false; return; }
-      startX = touch.clientX;
-      startY = touch.clientY;
-      tracking = true;
-    }, { passive: true });
+    function canGoDir(dir) {
+      const idx = workouts.findIndex(w => w.id === activeId);
+      const nextIdx = idx + dir;
+      return idx !== -1 && nextIdx >= 0 && nextIdx < workouts.length;
+    }
 
-    mainEl.addEventListener('touchend', (e) => {
-      if (!tracking) return;
-      tracking = false;
-      const touch = e.changedTouches[0];
-      if (!touch) return;
-      const dx = touch.clientX - startX;
-      const dy = touch.clientY - startY;
-      if (Math.abs(dx) < SWIPE_MIN_DX) return;
-      if (Math.abs(dx) < Math.abs(dy) * SWIPE_DOMINANCE) return;
-      goToAdjacentWorkout(dx < 0 ? 1 : -1);
-    }, { passive: true });
+    function onStart(e) {
+      if (e.touches.length !== 1) { active = false; return; }
+      const t = e.touches[0];
+      if (isExemptTarget(t.target)) { active = false; return; }
+      active = true;
+      locked = false;
+      startX = lastX = t.clientX;
+      startY = t.clientY;
+      lastT = e.timeStamp;
+      velocity = 0;
+      renderedOffset = 0;
+      wrapWidth = wrap.getBoundingClientRect().width || 1;
+    }
+
+    function onMove(e) {
+      if (!active) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+
+      if (!locked) {
+        if (Math.abs(dx) < LOCK_THRESHOLD && Math.abs(dy) < LOCK_THRESHOLD) return;
+        if (Math.abs(dx) < Math.abs(dy) * DOMINANCE) { active = false; return; }
+        locked = true;
+        inner.style.transition = 'none';
+      }
+
+      e.preventDefault();
+
+      const dir = dx < 0 ? 1 : -1;
+      const adjustedDx = canGoDir(dir) ? dx : dx * RESIST;
+
+      const now = e.timeStamp;
+      if (now > lastT) velocity = (t.clientX - lastX) / (now - lastT);
+      lastX = t.clientX;
+      lastT = now;
+
+      renderedOffset = adjustedDx;
+      inner.style.transform = 'translateX(' + adjustedDx + 'px)';
+      inner.style.opacity = String(Math.max(0.45, 1 - Math.abs(adjustedDx) / wrapWidth));
+    }
+
+    function onEnd(e, cancelled) {
+      if (!active) return;
+      active = false;
+
+      if (!locked) return;
+
+      const t = e.changedTouches && e.changedTouches[0];
+      const dx = (!cancelled && t) ? (t.clientX - startX) : 0;
+      const dir = dx < 0 ? 1 : -1;
+      const committed = !cancelled && canGoDir(dir) &&
+        (Math.abs(dx) > COMMIT_DISTANCE || Math.abs(velocity) > COMMIT_VELOCITY);
+
+      if (committed) {
+        const nextId = workouts[workouts.findIndex(w => w.id === activeId) + dir].id;
+        finishDragTransition(nextId, dir, renderedOffset);
+      } else {
+        void inner.offsetWidth;
+        inner.style.transition = '';
+        inner.style.transform = 'translateX(0)';
+        inner.style.opacity = '1';
+      }
+    }
+
+    mainEl.addEventListener('touchstart', onStart, { passive: true });
+    mainEl.addEventListener('touchmove', onMove, { passive: false });
+    mainEl.addEventListener('touchend', (e) => onEnd(e, false), { passive: true });
+    mainEl.addEventListener('touchcancel', (e) => onEnd(e, true), { passive: true });
   })();
 
   renderTabs();
